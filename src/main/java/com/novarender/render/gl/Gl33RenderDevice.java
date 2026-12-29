@@ -143,18 +143,20 @@ public final class Gl33RenderDevice implements RenderDevice {
     public void multiDrawElementsBaseVertex(int drawCount, int[] elementCounts,
                                             int[] baseVertices, int[] elementOffsets) {
         // PRIMARY path (Sodium-style): ONE native call, CPU-filled counts/
-        // baseVertex/firstIndex arrays. Available GL 3.2+.
-        // LWJGL3 binding (verified vs CI): glMultiDrawElementsBaseVertex(mode, IntBuffer count,
-        // int type, PointerBuffer indices, int drawcount, IntBuffer basevertex) — the indices
-        // array is a PointerBuffer of byte offsets. Wrap on the MemoryStack (auto-freed).
+        // baseVertex/firstIndex arrays. Method lives on GL32 in LWJGL binding:
+        //   glMultiDrawElementsBaseVertex(mode, IntBuffer count, int type,
+        //       PointerBuffer indices, IntBuffer basevertex)
+        // drawcount is derived from buffer remaining(); indices is a
+        // PointerBuffer of BYTE offsets (firstIndex * sizeof(uint)). Wrap on
+        // the MemoryStack (auto-freed, no leak, no heap alloc per frame).
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer counts = stack.mallocInt(drawCount).put(elementCounts, 0, drawCount).flip();
             PointerBuffer offsets = stack.mallocPointer(drawCount);
             for (int i = 0; i < drawCount; i++) offsets.put(i, (long) elementOffsets[i] * 4L);
             offsets.rewind();
             IntBuffer bases = stack.mallocInt(drawCount).put(baseVertices, 0, drawCount).flip();
-            GL43.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT,
-                    offsets, drawCount, bases);
+            GL32.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT,
+                    offsets, bases);
         }
     }
 

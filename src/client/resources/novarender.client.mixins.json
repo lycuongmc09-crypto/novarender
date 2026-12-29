@@ -3,7 +3,13 @@
 	"package": "com.novarender.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [],
-	"client": [],
+	"client": [
+		"WorldRendererMixin",
+		"ChunkBuilderMixin",
+		"BuiltChunkMixin",
+		"ChunkBuilderUploadMixin",
+		"BuiltChunkUploadMixin"
+	],
 	"injectors": {
 		"defaultRequire": 1
 	},
