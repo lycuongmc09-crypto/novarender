@@ -3,6 +3,7 @@ name: build
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -49,22 +50,44 @@ jobs:
           java-version: '21'
 
       # Headless, dependency-free self-tests (main() harnesses, exit non-zero
-      # on failure). Compiling ALL of src/main/java needs LWJGL (render.gl),
-      # so compile only the pure-Java packages + the three test mains.
-      # Update the package list if a new pure-Java package gains a self-test.
-      - name: Compile and run headless self-tests
+      # on failure), per docs/BENCH.md §2. Compiling ALL of src/main/java
+      # needs LWJGL (render.gl), so compile only the pure-Java packages +
+      # the four test mains. Update the package list if a new pure-Java
+      # package gains a self-test.
+      - name: Compile headless self-tests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out-test
           find src/main/java/com/novarender/mesh \
-               src/main/java/com/novarender/engine \
                src/main/java/com/novarender/render/cull \
+               src/main/java/com/novarender/engine \
                src/test/java/com/novarender/mesh \
-               src/test/java/com/novarender/engine \
                src/test/java/com/novarender/render/cull \
+               src/test/java/com/novarender/engine \
+               src/test/java/com/novarender/bench \
                -name '*.java' > sources.txt
           javac -d out-test @sources.txt
-          java -cp out-test com.novarender.mesh.MeshSelfTest
-          java -cp out-test com.novarender.render.cull.CullSelfTest
-          java -cp out-test com.novarender.engine.ChunkTaskSchedulerTest
+
+      - name: Run MeshSelfTest
+        run: java -cp out-test com.novarender.mesh.MeshSelfTest
+
+      - name: Run CullSelfTest
+        run: java -cp out-test com.novarender.render.cull.CullSelfTest
+
+      - name: Run ChunkTaskSchedulerTest
+        run: java -cp out-test com.novarender.engine.ChunkTaskSchedulerTest
+
+      - name: Run BenchMain (quick smoke)
+        run: java -cp out-test com.novarender.bench.BenchMain --quick --csv
+
+      # Manual tracking lane only (never a per-push gate), docs/BENCH.md §2.5.
+      - name: Bench (full)
+        if: github.event_name == 'workflow_dispatch'
+        run: java -cp out-test com.novarender.bench.BenchMain --csv > bench.csv
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: novarender-bench-${{ github.sha }}
+          path: bench.csv
