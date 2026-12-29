@@ -126,13 +126,25 @@ public final class BenchMain {
         return s;
     }
 
-    /** Every cell (halo included) the same opaque cube: greedy best case. */
+    /** Every cell (halo included) the same opaque cube: interior faces all
+     *  culled by opaque neighbours, boundary faces culled by the halo. */
     static ArraySampler fullSampler() {
         ArraySampler s = new ArraySampler();
         MeshBlockInfo stone = MeshBlockInfo.opaqueCube(3);
         for (int z = -1; z <= 16; z++)
             for (int y = -1; y <= 16; y++)
                 for (int x = -1; x <= 16; x++) s.block(x, y, z, stone);
+        return s;
+    }
+
+    /** Section cells solid, halo air: the classic "full section" case whose
+     *  surface greedy-merges to exactly 6 quads (MeshSelfTest's expectation). */
+    static ArraySampler sectionOnlySampler() {
+        ArraySampler s = new ArraySampler();
+        MeshBlockInfo stone = MeshBlockInfo.opaqueCube(3);
+        for (int z = 0; z < 16; z++)
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++) s.block(x, y, z, stone);
         return s;
     }
 
@@ -256,6 +268,7 @@ public final class BenchMain {
         SectionSnapshot terrainSnap = SectionSnapshot.capture(terrain);
         SectionSnapshot emptySnap = SectionSnapshot.capture(new ArraySampler());
         SectionSnapshot fullSnap = SectionSnapshot.capture(fullSampler());
+        SectionSnapshot sectionOnlySnap = SectionSnapshot.capture(sectionOnlySampler());
         SectionSnapshot checkerSnap = SectionSnapshot.capture(checkerSampler());
 
         SectionMeshBuilder builder = new SectionMeshBuilder();
@@ -269,8 +282,10 @@ public final class BenchMain {
         SectionMesh terrainMesh = builder.build(origin, terrainSnap, atlas, def);
 
         // ---- correctness invariants (cheap gates; non-zero exit on failure) ----
-        invariant("full-solid greedy quads == 6",
-                builder.build(origin, fullSnap, atlas, def).totalQuads() == 6);
+        invariant("section-only solid greedy quads == 6",
+                builder.build(origin, sectionOnlySnap, atlas, def).totalQuads() == 6);
+        invariant("section+halo solid greedy quads == 0",
+                builder.build(origin, fullSnap, atlas, def).totalQuads() == 0);
         invariant("empty section quads == 0",
                 builder.build(origin, emptySnap, atlas, def).totalQuads() == 0);
         invariant("empty section staging == 0 buffers",
@@ -333,12 +348,21 @@ public final class BenchMain {
         invariant("wall: deep section occluded",
                 wallResult.isOccluded(new SectionPos(half, -half, half)));
 
-        time("cull/occlusion-open-17cubed", warmup, rounds, occOps,
-                i -> openVis.compute(candidates, cameraSection).occludedCount());
-        time("cull/occlusion-wall-17cubed", warmup, rounds, occOps,
-                i -> wallVis.compute(candidates, cameraSection).occludedCount());
-        time("cull/occlusion-mixed-17cubed", warmup, rounds, occOps,
-                i -> mixedVis.compute(candidates, cameraSection).occludedCount());
+        // Return a combined work signal, not occludedCount() alone: in an open
+        // world nothing is occluded, so a bare occludedCount() is legitimately 0
+        // and its checksum reads like dead-code elimination (see BENCH.md §3).
+        time("cull/occlusion-open-17cubed", warmup, rounds, occOps, i -> {
+            VisibilityResult r = openVis.compute(candidates, cameraSection);
+            return (long) r.visibleCount() * 1024 + r.occludedCount();
+        });
+        time("cull/occlusion-wall-17cubed", warmup, rounds, occOps, i -> {
+            VisibilityResult r = wallVis.compute(candidates, cameraSection);
+            return (long) r.visibleCount() * 1024 + r.occludedCount();
+        });
+        time("cull/occlusion-mixed-17cubed", warmup, rounds, occOps, i -> {
+            VisibilityResult r = mixedVis.compute(candidates, cameraSection);
+            return (long) r.visibleCount() * 1024 + r.occludedCount();
+        });
 
         // Frustum + combined decision loop (visibility precomputed once).
         Frustum frustum = Frustum.fromViewProjection(perspectiveVp(70.0, 16.0 / 9.0, 0.1, 512.0));
