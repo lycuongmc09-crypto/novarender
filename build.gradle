@@ -40,6 +40,20 @@ dependencies {
 	// TODO(render): trim to the specific fabric-api modules actually used
 	// (e.g. fabric-rendering-v1, fabric-lifecycle-events-v1) once mixins land.
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// LWJGL core, explicit (lead decision 2026-12-29, option b).
+	// Why: CI runs 52465427497/52465700480 prove org.lwjgl.system.PointerBuffer
+	// (used by Gl33RenderDevice for glMultiDrawElementsBaseVertex) is NOT on
+	// the compile classpath Loom provides for :compileJava, even though
+	// Minecraft ships LWJGL. Loom puts MC's lwjgl-opengl etc. on the classpath
+	// but the core PointerBuffer class does not resolve there.
+	// Version evidence (not guessed): Mojang's official 1.21.11 version JSON
+	// (piston-meta version_manifest_v2 -> 1.21.11 -> libraries) lists every
+	// org.lwjgl:* artifact at 3.3.3, including org.lwjgl:lwjgl:3.3.3.
+	// Scope: implementation (not compileOnly) for compile-proof simplicity in
+	// dev/runtime; remapJar may include it — if double-packaging conflicts with
+	// MC-bundled LWJGL appear, switch to compileOnly (runtime already has it).
+	implementation "org.lwjgl:lwjgl:3.3.3"
 }
 
 processResources {
