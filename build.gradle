@@ -56,6 +56,17 @@ dependencies {
 	implementation "org.lwjgl:lwjgl:3.3.3"
 }
 
+// Test sources are dependency-free main() harnesses (MeshSelfTest,
+// CullSelfTest, ChunkTaskSchedulerTest, BenchMain), NOT JUnit tests — they
+// are executed by the CI selftests job (.github/workflows/build.yml) via
+// plain javac/java. Gradle 9.9's :test task otherwise fails the build with
+// "did not discover any tests" (CI run 52466227365), even though
+// compileTestJava succeeded. Disable that check; do not add JUnit here
+// unless the harness is migrated.
+tasks.withType(Test).configureEach {
+	failOnNoDiscoveredTests = false
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version
