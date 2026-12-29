@@ -8,7 +8,10 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL40;
 import org.lwjgl.opengl.GL43;
 import org.lwjgl.opengl.GL44;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -138,16 +141,24 @@ public final class Gl33RenderDevice implements RenderDevice {
     @Override
     public void multiDrawElementsBaseVertex(int drawCount, int[] elementCounts,
                                             int[] baseVertices, int[] elementOffsets) {
-        // PRIMARY path (Sodium-style CPU triplets). NOTE: the one-call
-        // glMultiDrawElementsBaseVertex binding needs org.lwjgl.system.PointerBuffer,
-        // which is ABSENT in Minecraft's bundled LWJGL (CI-verified: "cannot find
-        // symbol class PointerBuffer, location: package org.lwjgl.system").
-        // GL32.glDrawElementsBaseVertex(mode,count,type,byteOffset,baseVertex)
-        // exists in every LWJGL, so fall back to a per-draw loop: identical
-        // rendering, N calls instead of 1. Revisit if PointerBuffer appears.
-        for (int i = 0; i < drawCount; i++) {
-            GL32.glDrawElementsBaseVertex(GL11.GL_TRIANGLES, elementCounts[i],
-                    GL11.GL_UNSIGNED_INT, (long) elementOffsets[i] * 4L, baseVertices[i]);
+        // PRIMARY path (Sodium-style CPU triplets): ONE native call.
+        // LWJGL binding (GL32, 3.3.3): glMultiDrawElementsBaseVertex(mode,
+        //   IntBuffer count, int type, PointerBuffer indices, IntBuffer basevertex)
+        // drawcount derives from buffer remaining(); indices is a PointerBuffer
+        // of BYTE offsets (firstIndex * sizeof(uint)).
+        // Package note: PointerBuffer is org.lwjgl.PointerBuffer in LWJGL
+        // 3.3.3 (verified in the shipped jar; org.lwjgl.system.PointerBuffer
+        // does not exist — that wrong import caused CI runs 52465427497/
+        // 52465700480 failures). Architect added explicit org.lwjgl:lwjgl:3.3.3
+        // (commit 6328959) so the class resolves on the compile classpath.
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer counts = stack.mallocInt(drawCount).put(elementCounts, 0, drawCount).flip();
+            PointerBuffer offsets = stack.mallocPointer(drawCount);
+            for (int i = 0; i < drawCount; i++) offsets.put(i, (long) elementOffsets[i] * 4L);
+            offsets.rewind();
+            IntBuffer bases = stack.mallocInt(drawCount).put(baseVertices, 0, drawCount).flip();
+            GL32.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT,
+                    offsets, bases);
         }
     }
 
