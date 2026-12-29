@@ -23,7 +23,11 @@ jobs:
           java-version: '25'
 
       - name: Build with Gradle
-        run: ./gradlew build
+        # chmod: wrapper committed from Windows, exec bit not stored in git.
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew build
 
       - name: Upload mod jar
         if: success()
