@@ -8,8 +8,10 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL40;
 import org.lwjgl.opengl.GL43;
 import org.lwjgl.opengl.GL44;
+import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -141,8 +143,15 @@ public final class Gl33RenderDevice implements RenderDevice {
                                             int[] baseVertices, int[] elementOffsets) {
         // PRIMARY path (Sodium-style): ONE native call, CPU-filled counts/
         // baseVertex/firstIndex arrays. Available GL 3.2+.
-        GL43.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, elementCounts, GL11.GL_UNSIGNED_INT,
-                elementOffsets, drawCount, baseVertices);
+        // LWJGL3 binding: glMultiDrawElementsBaseVertex(mode, IntBuffer count, int type, IntBuffer indices, int drawcount, IntBuffer basevertex)
+        // — so wrap the int[]s in stack IntBuffers (auto-freed, no alloc leak).
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer counts = stack.mallocInt(drawCount).put(elementCounts, 0, drawCount).flip();
+            IntBuffer offsets = stack.mallocInt(drawCount).put(elementOffsets, 0, drawCount).flip();
+            IntBuffer bases = stack.mallocInt(drawCount).put(baseVertices, 0, drawCount).flip();
+            GL43.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT,
+                    offsets, drawCount, bases);
+        }
     }
 
     @Override
