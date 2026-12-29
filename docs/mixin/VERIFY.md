@@ -52,8 +52,9 @@ Supporting verified facts used in signatures:
   (`class_6850`) — descriptor-resolved against the tiny file
   (`method_3627`, `method_22777`, `method_22781` all `(Lhtm;)` variants).
   Mixin handlers are therefore typed `ChunkRendererRegionBuilder`
-  (fixed pre-push, task 444de01b); using `ChunkRendererRegion` there
-  would not have matched the descriptor.
+  (fixed pre-push, task 444de01b; compile-verified in CI run
+  52466034616); using `ChunkRendererRegion` there would not have
+  matched the descriptor.
 - `uploadLayer`'s second param `Lhtl;` =
   `net/minecraft/client/render/chunk/ChunkRenderData`
   (`class_11516`) — verified by class line
@@ -100,10 +101,16 @@ From the same yarn file — real, but deliberately not targeted yet:
   in 1.21.11+build.6; do not call them from mixins until re-verified
   in the loom-remapped sources. (Thread-affinity checks, when needed,
   should use Minecraft's own render-thread flag instead.)
-- `uploadLayer`'s `Map` generics: descriptor verified, exact erasure
-  in the handler signature is only proven by a green CI build + client
-  run. Compile-pending until GitHub Actions runs the pushed mixins
-  (local JDK unusable; CI is the verifier per Orchestrator ruling).
+- `uploadLayer`'s `Map` generics: descriptor verified. **Update
+  (444de01b): compile-verified by CI run 52466034616**
+  (https://github.com/lycuongmc09-crypto/novarender/actions/runs/52466034616):
+  `:compileJava` PASSED and `:compileClientJava` PASSED with all five
+  mixin handlers at their yarn descriptors, so all handler signatures
+  (incl. `ChunkRendererRegionBuilder` params) compile against
+  loom-remapped yarn sources. That run's only failure was `:test`
+  ("no tests discovered", Gradle `failOnNoDiscoveredTests`) — a
+  scaffold/test-config issue, not a mixin failure. Runtime/client-run
+  proof of injection remains pending (no game launch in CI).
 
 ## Files
 
