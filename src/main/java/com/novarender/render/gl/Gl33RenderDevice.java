@@ -16,9 +16,10 @@ import java.util.List;
 /**
  * Real {@link RenderDevice} on LWJGL OpenGL 3.3+.
  *
- * <p>Feature ladder (see {@link GlCapabilities}): multi-draw-indirect →
- * loop of {@code glDrawElementsIndirect} → loop of
- * {@code glDrawElementsBaseVertex}; persistent mapping → {@code bufferSubData}.
+ * <p>Feature ladder (see {@link GlCapabilities}): PRIMARY =
+ * {@code glMultiDrawElementsBaseVertex} (CPU-filled triplets, Sodium-style,
+ * GL 3.2+); indirect-draw path retained as secondary; persistent mapping →
+ * {@code bufferSubData}.
  * Capability detection intentionally keys off core-version flags only
  * ({@code OpenGL40/43/44}) — conservative on 3.3+ARB-extension drivers, but
  * the fallbacks make that a performance difference, never a correctness one.
@@ -127,11 +128,26 @@ public final class Gl33RenderDevice implements RenderDevice {
         if (divisor != 0) GL33.glVertexAttribDivisor(index, divisor);
     }
 
+    @Override public void vertexAttribI(int index, int components, int glType,
+                                        int strideBytes, long offsetBytes) {
+        GL33.glEnableVertexAttribArray(index);
+        GL33.glVertexAttribIPointer(index, components, glType, strideBytes, offsetBytes);
+    }
+
     // ---- draw --------------------------------------------------------------
 
     @Override
+    public void multiDrawElementsBaseVertex(int drawCount, int[] elementCounts,
+                                            int[] baseVertices, int[] elementOffsets) {
+        // PRIMARY path (Sodium-style): ONE native call, CPU-filled counts/
+        // baseVertex/firstIndex arrays. Available GL 3.2+.
+        GL43.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, elementCounts, GL11.GL_UNSIGNED_INT,
+                elementOffsets, drawCount, baseVertices);
+    }
+
+    @Override
     public void multiDrawElementsIndirect(int indirectBufferId, long indirectOffset, int drawCount) {
-        GL33.glBindBuffer(GL33.GL_DRAW_INDIRECT_BUFFER, indirectBufferId);
+        GL33.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, indirectBufferId);
         if (caps.multiDrawIndirect()) {
             GL43.glMultiDrawElementsIndirect(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_INT,
                     indirectOffset, drawCount, IndirectDrawCommand.SIZE_BYTES);
@@ -147,7 +163,7 @@ public final class Gl33RenderDevice implements RenderDevice {
             throw new IllegalStateException(
                     "no indirect-draw support in this GL context; use drawElements per entry");
         }
-        GL33.glBindBuffer(GL33.GL_DRAW_INDIRECT_BUFFER, 0);
+        GL33.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
     }
 
     @Override

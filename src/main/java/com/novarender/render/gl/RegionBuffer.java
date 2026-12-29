@@ -61,6 +61,26 @@ public final class RegionBuffer {
 
     public void free(RegionAllocator.Handle h) { allocator.free(h); }
 
+    /**
+     * Upload little-endian int words (mesher vertex/index payloads) into the
+     * handle's range. PERSISTENT_MAPPED writes through the mapped IntBuffer
+     * view (zero-copy); SUB_DATA goes through the device. Handle size must
+     * be exactly {@code count*4}.
+     */
+    public void uploadInts(RegionAllocator.Handle h, int[] data, int dataOffset, int count) {
+        if (!h.isValid()) throw new IllegalArgumentException("upload to INVALID handle");
+        if (count * 4 != h.size()) {
+            throw new IllegalArgumentException("int payload " + (count * 4) + "B != handle " + h.size() + "B");
+        }
+        if (mode == UploadMode.PERSISTENT_MAPPED) {
+            mappedView.order(java.nio.ByteOrder.LITTLE_ENDIAN); // GL buffers are LE on x86/ARM hosts
+            mappedView.asIntBuffer().position(h.offset() / 4);
+            mappedView.asIntBuffer().put(data, dataOffset, count);
+        } else {
+            device.bufferSubDataInts(bufferId, h.offset(), data, dataOffset, count);
+        }
+    }
+
     /** Copy {@code staging} (remaining bytes) into the handle's range. */
     public void upload(RegionAllocator.Handle h, ByteBuffer staging) {
         if (!h.isValid()) throw new IllegalArgumentException("upload to INVALID handle");

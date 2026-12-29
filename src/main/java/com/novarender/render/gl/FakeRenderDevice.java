@@ -71,6 +71,30 @@ public final class FakeRenderDevice implements RenderDevice {
     @Override public void vertexAttrib(int index, int components, int glType, boolean normalized,
                                        int strideBytes, long offsetBytes, int divisor) { /* recorded only */ }
 
+    @Override public void vertexAttribI(int index, int components, int glType,
+                                        int strideBytes, long offsetBytes) { /* recorded only */ }
+
+    @Override
+    public void bufferSubDataInts(int bufferId, int offset, int[] data, int dataOffset, int count) {
+        subDataCalls++;
+        byte[] target = buffers.get(bufferId);
+        if (target == null) throw new IllegalStateException("unknown buffer " + bufferId);
+        for (int i = 0; i < count; i++) {
+            int v = data[dataOffset + i];
+            int o = offset + i * 4;
+            target[o] = (byte) v; target[o + 1] = (byte) (v >>> 8);
+            target[o + 2] = (byte) (v >>> 16); target[o + 3] = (byte) (v >>> 24);
+        }
+    }
+
+    @Override
+    public void multiDrawElementsBaseVertex(int drawCount, int[] elementCounts,
+                                            int[] baseVertices, int[] elementOffsets) {
+        for (int i = 0; i < drawCount; i++) {
+            draws.add(new RecordedDraw(elementCounts[i], elementOffsets[i], baseVertices[i]));
+        }
+    }
+
     @Override
     public void multiDrawElementsIndirect(int indirectBufferId, long indirectOffset, int drawCount) {
         byte[] raw = buffers.get(indirectBufferId);
